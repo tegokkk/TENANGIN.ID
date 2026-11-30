@@ -1,0 +1,675 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  admin
+  student
+  counselor
+}
+
+enum AccountStatus {
+  pending
+  approved
+  rejected
+  suspended
+}
+
+enum RegistrationDecision {
+  pending
+  approved
+  rejected
+}
+
+enum MulaiStage {
+  MENGENALI
+  URAIKAN
+  LAKUKAN
+  ATUR
+  ISTIQOMAH
+}
+
+enum PomodoroMode {
+  focus
+  short_break
+}
+
+enum PomodoroStatus {
+  running
+  paused
+  completed
+  cancelled
+}
+
+enum TimeBlockStatus {
+  planned
+  in_progress
+  completed
+  skipped
+}
+
+enum ActionTaskStatus {
+  todo
+  in_progress
+  done
+}
+
+enum NotificationType {
+  registration_new
+  registration_approved
+  registration_rejected
+  account_suspended
+  counseling_note
+  system
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        RoleName @unique
+  displayName String   @db.VarChar(80)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  email        String        @unique @db.VarChar(191)
+  passwordHash String        @db.VarChar(255)
+  fullName     String        @db.VarChar(150)
+  phone        String?       @db.VarChar(30)
+  avatarUrl    String?       @db.VarChar(255)
+  roleId       Int
+  status       AccountStatus @default(pending)
+  lastLoginAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  sessions                   Session[]
+  studentProfile             StudentProfile?
+  counselorProfile           CounselorProfile?
+  submittedRegistrations     RegistrationRequest[] @relation("ApplicantUser")
+  reviewedRegistrations      RegistrationRequest[] @relation("ReviewerAdmin")
+  assignedCounselorLinks     CounselorAssignment[] @relation("AssignedByAdmin")
+  authoredCounselingNotes    CounselingNote[]
+  authoredMaterials          Material[]
+  materialProgress           MaterialProgress[]
+  updatedSelfCheckConfigs    SelfCheckConfig[]
+  selfChecks                 SelfCheck[]
+  createdQuizzes             Quiz[]
+  quizAttempts               QuizAttempt[]
+  caseStudyAttempts          CaseStudyAttempt[]
+  twoMinuteLogs              TwoMinuteLog[]
+  pomodoroSessions           PomodoroSession[]
+  timeBlocks                 TimeBlock[]
+  reflections                Reflection[]
+  actionPlans                ActionPlan[]
+  notifications              Notification[]
+  auditLogs                  AuditLog[]
+  updatedSystemSettings      SystemSetting[]
+
+  @@index([status])
+  @@index([roleId])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  userId    Int
+  tokenHash String   @unique @db.VarChar(128)
+  csrfToken String   @db.VarChar(128)
+  ipAddress String?  @db.VarChar(64)
+  userAgent String?  @db.VarChar(255)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model RegistrationRequest {
+  id                        Int                  @id @default(autoincrement())
+  userId                    Int
+  trackingCode              String               @unique @db.VarChar(40)
+  requestedRole             RoleName
+  status                    RegistrationDecision @default(pending)
+  schoolName                String?              @db.VarChar(150)
+  gradeLevel                Int?
+  className                 String?              @db.VarChar(40)
+  nisnOrNip                 String?              @db.VarChar(40)
+  guardianName              String?              @db.VarChar(150)
+  parentalConsentAccepted   Boolean              @default(false)
+  privacyPolicyAccepted     Boolean              @default(false)
+  consentRecordedAt         DateTime?
+  applicantNote             String?              @db.Text
+  rejectionReason           String?              @db.Text
+  resubmissionCount         Int                  @default(0)
+  reviewedById              Int?
+  reviewedAt                DateTime?
+  createdAt                 DateTime             @default(now())
+  updatedAt                 DateTime             @updatedAt
+
+  user       User  @relation("ApplicantUser", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("ReviewerAdmin", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("registration_requests")
+}
+
+model StudentProfile {
+  id                          Int       @id @default(autoincrement())
+  userId                      Int       @unique
+  nisn                        String?   @unique @db.VarChar(30)
+  schoolName                  String    @db.VarChar(150)
+  gradeLevel                  Int
+  className                   String    @db.VarChar(40)
+  guardianName                String?   @db.VarChar(150)
+  parentalConsentAccepted     Boolean   @default(false)
+  consentRecordedAt           DateTime?
+  allowCounselorSelfCheckView Boolean   @default(true)
+  bio                         String?   @db.Text
+  createdAt                   DateTime  @default(now())
+  updatedAt                   DateTime  @updatedAt
+
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  counselorAssignments CounselorAssignment[]
+
+  @@index([gradeLevel, className])
+  @@map("student_profiles")
+}
+
+model CounselorProfile {
+  id             Int      @id @default(autoincrement())
+  userId         Int      @unique
+  nip            String?  @unique @db.VarChar(40)
+  schoolName     String   @db.VarChar(150)
+  specialization String?  @db.VarChar(150)
+  bio            String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentAssignments CounselorAssignment[]
+
+  @@map("counselor_profiles")
+}
+
+model CounselorAssignment {
+  id                 Int      @id @default(autoincrement())
+  studentProfileId   Int
+  counselorProfileId Int
+  assignedById       Int?
+  isActive           Boolean  @default(true)
+  notes              String?  @db.Text
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  studentProfile   StudentProfile   @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  counselorProfile CounselorProfile @relation(fields: [counselorProfileId], references: [id], onDelete: Cascade)
+  assignedBy       User?            @relation("AssignedByAdmin", fields: [assignedById], references: [id], onDelete: SetNull)
+  counselingNotes  CounselingNote[]
+
+  @@unique([studentProfileId, counselorProfileId])
+  @@index([counselorProfileId, isActive])
+  @@map("counselor_assignments")
+}
+
+model CounselingNote {
+  id                 Int      @id @default(autoincrement())
+  assignmentId       Int
+  authorId           Int
+  title              String   @db.VarChar(180)
+  summary            String   @db.Text
+  followUpPlan       String?  @db.Text
+  isSharedWithStudent Boolean @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  assignment CounselorAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  author     User                @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([assignmentId, createdAt])
+  @@map("counseling_notes")
+}
+
+model MaterialCategory {
+  id          Int      @id @default(autoincrement())
+  slug        String   @unique @db.VarChar(100)
+  name        String   @db.VarChar(120)
+  description String?  @db.Text
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  materials Material[]
+
+  @@index([sortOrder])
+  @@map("material_categories")
+}
+
+model Material {
+  id               Int        @id @default(autoincrement())
+  categoryId       Int
+  authorId         Int?
+  slug             String     @unique @db.VarChar(140)
+  title            String     @db.VarChar(200)
+  stage            MulaiStage
+  summary          String     @db.Text
+  content          String     @db.LongText
+  estimatedMinutes Int        @default(5)
+  sortOrder        Int        @default(0)
+  isPublished      Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  category MaterialCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  author   User?              @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  progress MaterialProgress[]
+
+  @@index([categoryId, isPublished])
+  @@index([stage, sortOrder])
+  @@map("materials")
+}
+
+model MaterialProgress {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  materialId  Int
+  isCompleted Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, materialId])
+  @@index([userId, isCompleted])
+  @@map("material_progress")
+}
+
+model SelfCheckConfig {
+  id              Int      @id @default(autoincrement())
+  title           String   @db.VarChar(180)
+  description     String   @db.Text
+  disclaimer      String   @db.Text
+  version         Int      @default(1)
+  isActive        Boolean  @default(true)
+  isDraftDefault  Boolean  @default(true)
+  thresholdsJson  Json
+  updatedById     Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  updatedBy  User?               @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  questions  SelfCheckQuestion[]
+  selfChecks SelfCheck[]
+
+  @@index([isActive])
+  @@map("self_check_configs")
+}
+
+model SelfCheckQuestion {
+  id        Int      @id @default(autoincrement())
+  configId  Int
+  prompt    String   @db.Text
+  dimension String   @db.VarChar(80)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  config  SelfCheckConfig   @relation(fields: [configId], references: [id], onDelete: Cascade)
+  options SelfCheckOption[]
+  answers SelfCheckAnswer[]
+
+  @@index([configId, sortOrder])
+  @@map("self_check_questions")
+}
+
+model SelfCheckOption {
+  id         Int      @id @default(autoincrement())
+  questionId Int
+  label      String   @db.VarChar(150)
+  scoreValue Int
+  sortOrder  Int      @default(0)
+
+  question SelfCheckQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answers  SelfCheckAnswer[]
+
+  @@index([questionId, sortOrder])
+  @@map("self_check_options")
+}
+
+model SelfCheck {
+  id                 Int      @id @default(autoincrement())
+  userId             Int
+  configId           Int
+  totalScore         Int
+  maxPossibleScore   Int
+  categoryKey        String   @db.VarChar(80)
+  categoryLabel      String   @db.VarChar(120)
+  interpretationText String   @db.Text
+  createdAt          DateTime @default(now())
+
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  config  SelfCheckConfig   @relation(fields: [configId], references: [id], onDelete: Restrict)
+  answers SelfCheckAnswer[]
+
+  @@index([userId, createdAt])
+  @@map("self_checks")
+}
+
+model SelfCheckAnswer {
+  id          Int @id @default(autoincrement())
+  selfCheckId Int
+  questionId  Int
+  optionId    Int
+  scoreValue  Int
+
+  selfCheck SelfCheck         @relation(fields: [selfCheckId], references: [id], onDelete: Cascade)
+  question  SelfCheckQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  option    SelfCheckOption   @relation(fields: [optionId], references: [id], onDelete: Restrict)
+
+  @@unique([selfCheckId, questionId])
+  @@index([selfCheckId])
+  @@map("self_check_answers")
+}
+
+model TwoMinuteLog {
+  id               Int      @id @default(autoincrement())
+  userId           Int
+  taskTitle        String   @db.VarChar(180)
+  firstTinyStep    String   @db.VarChar(255)
+  checklistJson    Json?
+  durationSeconds  Int      @default(120)
+  completed        Boolean  @default(true)
+  reflectionNote   String?  @db.Text
+  completedAt      DateTime @default(now())
+  createdAt        DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, completedAt])
+  @@map("two_minute_logs")
+}
+
+model PomodoroSession {
+  id                       Int            @id @default(autoincrement())
+  userId                   Int
+  label                    String         @db.VarChar(180)
+  mode                     PomodoroMode   @default(focus)
+  status                   PomodoroStatus @default(running)
+  durationSeconds          Int            @default(1500)
+  accumulatedPausedSeconds Int            @default(0)
+  startedAt                DateTime       @default(now())
+  pausedAt                 DateTime?
+  completedAt              DateTime?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([userId, startedAt])
+  @@map("pomodoro_sessions")
+}
+
+model TimeBlock {
+  id           Int             @id @default(autoincrement())
+  userId       Int
+  activityName String          @db.VarChar(180)
+  category     String          @db.VarChar(80)
+  blockDate    DateTime        @db.Date
+  startTime    String          @db.VarChar(5)
+  endTime      String          @db.VarChar(5)
+  notes        String?         @db.Text
+  status       TimeBlockStatus @default(planned)
+  completedAt  DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, blockDate, startTime])
+  @@map("time_blocks")
+}
+
+model Quiz {
+  id           Int      @id @default(autoincrement())
+  slug         String   @unique @db.VarChar(140)
+  title        String   @db.VarChar(180)
+  description  String   @db.Text
+  stage        MulaiStage?
+  passingScore Int      @default(70)
+  isPublished  Boolean  @default(true)
+  createdById  Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdBy User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  questions Question[]
+  attempts  QuizAttempt[]
+
+  @@index([isPublished])
+  @@map("quizzes")
+}
+
+model Question {
+  id          Int      @id @default(autoincrement())
+  quizId      Int
+  prompt      String   @db.Text
+  explanation String?  @db.Text
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  options QuizOption[]
+  answers QuizAnswer[]
+
+  @@index([quizId, sortOrder])
+  @@map("questions")
+}
+
+model QuizOption {
+  id         Int     @id @default(autoincrement())
+  questionId Int
+  label      String  @db.VarChar(255)
+  isCorrect  Boolean @default(false)
+  sortOrder  Int     @default(0)
+
+  question Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answers  QuizAnswer[]
+
+  @@index([questionId, sortOrder])
+  @@map("quiz_options")
+}
+
+model QuizAttempt {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  quizId       Int
+  scorePercent Int
+  correctCount Int
+  totalCount   Int
+  passed       Boolean
+  createdAt    DateTime @default(now())
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers QuizAnswer[]
+
+  @@index([userId, quizId])
+  @@map("quiz_attempts")
+}
+
+model QuizAnswer {
+  id               Int     @id @default(autoincrement())
+  attemptId        Int
+  questionId       Int
+  selectedOptionId Int
+  isCorrect        Boolean
+
+  attempt        QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       Question    @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  selectedOption QuizOption  @relation(fields: [selectedOptionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+  @@map("quiz_answers")
+}
+
+model CaseStudy {
+  id          Int      @id @default(autoincrement())
+  slug        String   @unique @db.VarChar(140)
+  title       String   @db.VarChar(180)
+  scenario    String   @db.Text
+  choicesJson Json
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attempts CaseStudyAttempt[]
+
+  @@index([isPublished])
+  @@map("case_studies")
+}
+
+model CaseStudyAttempt {
+  id              Int      @id @default(autoincrement())
+  userId          Int
+  caseStudyId     Int
+  selectedChoiceId String  @db.VarChar(80)
+  reflectionNote  String?  @db.Text
+  isOptimalChoice Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  caseStudy CaseStudy @relation(fields: [caseStudyId], references: [id], onDelete: Cascade)
+
+  @@index([userId, caseStudyId])
+  @@map("case_study_attempts")
+}
+
+model Reflection {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  title      String   @db.VarChar(180)
+  moodTag    String?  @db.VarChar(60)
+  triggerTag String?  @db.VarChar(80)
+  content    String   @db.Text
+  gratitude  String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("reflections")
+}
+
+model ActionPlan {
+  id                Int      @id @default(autoincrement())
+  userId            Int
+  title             String   @db.VarChar(180)
+  weekStartDate     DateTime @db.Date
+  weekEndDate       DateTime @db.Date
+  targetTask        String   @db.VarChar(255)
+  strategy          String   @db.VarChar(180)
+  firstConcreteStep String   @db.VarChar(255)
+  selfReward        String   @db.VarChar(180)
+  rewardClaimed     Boolean  @default(false)
+  reflectionNote    String?  @db.Text
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks ActionPlanTask[]
+
+  @@index([userId, weekStartDate])
+  @@map("action_plans")
+}
+
+model ActionPlanTask {
+  id            Int              @id @default(autoincrement())
+  actionPlanId  Int
+  title         String           @db.VarChar(180)
+  concreteStep  String           @db.VarChar(255)
+  scheduledDate DateTime         @db.Date
+  status        ActionTaskStatus @default(todo)
+  completedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  actionPlan ActionPlan @relation(fields: [actionPlanId], references: [id], onDelete: Cascade)
+
+  @@index([actionPlanId, scheduledDate])
+  @@map("action_plan_tasks")
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  type      NotificationType
+  title     String           @db.VarChar(180)
+  message   String           @db.Text
+  linkPath  String?          @db.VarChar(255)
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorId    Int?
+  action     String   @db.VarChar(120)
+  entityType String   @db.VarChar(80)
+  entityId   String?  @db.VarChar(80)
+  ipAddress  String?  @db.VarChar(64)
+  userAgent  String?  @db.VarChar(255)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id          Int      @id @default(autoincrement())
+  key         String   @unique @db.VarChar(120)
+  value       String   @db.Text
+  description String?  @db.VarChar(255)
+  updatedById Int?
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("system_settings")
+}
