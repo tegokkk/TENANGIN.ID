@@ -34,11 +34,14 @@ export function createApp() {
   if (process.env.VERCEL_URL) {
     allowedOrigins.add(`https://${process.env.VERCEL_URL}`);
   }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    allowedOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  }
 
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.has(origin)) {
+        if (!origin || allowedOrigins.has(origin) || origin.endsWith('.vercel.app')) {
           callback(null, true);
           return;
         }
@@ -56,7 +59,7 @@ export function createApp() {
     res.json({
       success: true,
       data: {
-        service: 'mulai-api',
+        service: 'tenangin-api',
         status: 'ok',
         timestamp: new Date().toISOString(),
       },

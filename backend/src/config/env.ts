@@ -14,15 +14,21 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL wajib dikonfigurasi pada environment variable'),
-  APP_ORIGIN: z.string().default('http://localhost:5173'),
-  SESSION_COOKIE_NAME: z.string().min(1).default('mulai_sid'),
+  APP_ORIGIN: z.string().default('http://localhost:5173,https://tenanginid-xi.vercel.app'),
+  SESSION_COOKIE_NAME: z.string().min(1).default('tenangin_sid'),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
-  SESSION_SECRET: z.string().min(16, 'SESSION_SECRET minimal 16 karakter'),
-  CSRF_SECRET: z.string().min(16, 'CSRF_SECRET minimal 16 karakter'),
+  SESSION_SECRET: z
+    .string()
+    .min(16, 'SESSION_SECRET minimal 16 karakter')
+    .default('tenangin_default_session_secret_9f8a7b6c5d4e3f2a'),
+  CSRF_SECRET: z
+    .string()
+    .min(16, 'CSRF_SECRET minimal 16 karakter')
+    .default('tenangin_default_csrf_secret_1a2b3c4d5e6f7a8b'),
   TRUST_PROXY: z
     .string()
     .optional()
-    .transform((v) => v === 'true'),
+    .transform((v) => v === 'true' || process.env.VERCEL === '1'),
 });
 
 const parsed = envSchema.safeParse(process.env);
